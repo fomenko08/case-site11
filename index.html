@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HomaChat CS-Кейси</title>
+<style>
+body {font-family: Arial; background:#1e1e1e; color:white; margin:0; display:flex; justify-content:center;}
+#app {width:450px; background:#2d2d2d; margin-top:30px; padding:10px; border-radius:10px; box-shadow:0 0 15px #000;}
+h1{text-align:center;}
+button,input{padding:8px;font-size:14px;margin:2px;border-radius:5px;border:none;}
+button{cursor:pointer;background-color:#6c5ce7;color:white;}
+#menu,#caseMenu{display:flex; justify-content:space-between; margin-bottom:10px; flex-wrap:wrap;}
+#chat{height:120px; background:#1a1a1a; padding:10px; overflow-y:auto; border-radius:5px; margin-bottom:10px;}
+#scrollWrapper {position:relative; width:100%; height:80px; background:#222; overflow:hidden; border-radius:5px; margin-bottom:10px; display:none;}
+#scrollArea {display:flex; position:absolute; left:0; top:0; height:80px; align-items:center; transition: transform 0.05s linear;}
+.scrollItem {width:60px;height:60px;background:#444;margin:0 5px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:24px; transition: transform 0.3s;}
+#centerMarker {position:absolute; left:50%; top:0; transform:translateX(-50%); width:4px; height:80px; background:#ffdc00; z-index:10;}
+#inventoryList{background:#333; padding:5px; border-radius:5px; max-height:200px; overflow-y:auto; margin-bottom:10px;}
+.redNote {color:red; text-align:right; font-size:12px; margin-top:5px;}
+.itemCard {background:#444; margin:5px; padding:5px; border-radius:5px;}
+.itemCard button {background:#ff4757; font-size:12px; padding:5px; margin-top:5px;}
+</style>
+</head>
+<body>
+<div id="app">
+<h1>HomaChat 🐹</h1>
+
+<!-- Реєстрація -->
+<div id="registerDiv">
+<p>Введіть свій нікнейм:</p>
+<input type="text" id="nicknameInput" placeholder="Ваш нік">
+<button onclick="registerUser()">Зареєструватися</button>
+<p class="redNote">При виході з гри ваші досягнення не будуть збережені</p>
+</div>
+
+<!-- Меню -->
+<div id="menu" style="display:none;">
+<button onclick="showCaseMenu()">🎁 Кейси</button>
+<button onclick="showBalance()">💰 Баланс</button>
+<button onclick="showInventory()">👜 Інвентар</button>
+<button onclick="sellItems()">💸 Продати всі предмети</button>
+</div>
+
+<!-- Меню кейсів -->
+<div id="caseMenu" style="display:none;">
+<button onclick="startCase(25)">🎁 Кейс 25 монет</button>
+<button onclick="startCase(50)">🎁 Кейс 50 монет</button>
+<button onclick="showMainMenu()">⬅ Назад</button>
+</div>
+
+<!-- Прокрутка кейсу -->
+<div id="scrollWrapper">
+<div id="scrollArea"></div>
+<div id="centerMarker"></div>
+</div>
+
+<!-- Інвентар -->
+<div id="inventoryList" style="display:none;"></div>
+
+<div id="chat"></div>
+
+<script>
+let usersSession = {};
+let currentUser = null;
+
+// Дані для предметів
+const itemsData = [
+    {name:"Щит", rarity:"Common", price:20, chance:50, emoji:"🛡️"},
+    {name:"Меч", rarity:"Rare", price:40, chance:25, emoji:"⚔️"},
+    {name:"Шолом", rarity:"Epic", price:60, chance:15, emoji:"🪖"},
+    {name:"Легендарний кейс", rarity:"Legendary", price:100, chance:10, emoji:"🎁"}
+];
+
+// Реєстрація
+function registerUser(){
+    const nick = document.getElementById('nicknameInput').value.trim();
+    if(nick===''){alert('Введіть нікнейм!'); return;}
+    if(usersSession[nick]){alert('Цей нік вже існує у поточній сесії!'); return;}
+    usersSession[nick] = {coins:500, inventory:[]};
+    currentUser = usersSession[nick];
+    document.getElementById('registerDiv').style.display='none';
+    document.getElementById('menu').style.display='flex';
+    addMessage(`👤 Ви зареєстровані як "${nick}"! Баланс: ${currentUser.coins} монет`);
+}
+
+// Меню
+function showMainMenu(){
+    document.getElementById('menu').style.display='flex';
+    document.getElementById('caseMenu').style.display='none';
+    document.getElementById('scrollWrapper').style.display='none';
+    document.getElementById('inventoryList').style.display='none';
+}
+function showCaseMenu(){
+    document.getElementById('menu').style.display='none';
+    document.getElementById('caseMenu').style.display='flex';
+}
+function showBalance(){if(!currentUser) return; addMessage(`💰 У тебе ${currentUser.coins} монет`);}
+function showInventory(){
+    if(!currentUser) return;
+    const invDiv = document.getElementById('inventoryList');
+    invDiv.innerHTML = '';
+    if(currentUser.inventory.length===0){invDiv.innerHTML='<p>🛒 Інвентар порожній</p>';}
+    currentUser.inventory.forEach((item,index)=>{
+        let div = document.createElement('div');
+        div.className='itemCard';
+        div.innerHTML = `<p>${item.emoji} ${item.name} - ${item.rarity}</p>
+                         <p>Ціна: ${item.price} монет | Шанс випадіння: ${item.chance}%</p>
+                         <button onclick="sellSingle(${index})">Продати цей предмет</button>`;
+        invDiv.appendChild(div);
+    });
+    invDiv.style.display='block';
+}
+
+// Продати всі предмети
+function sellItems(){
+    if(!currentUser) return;
+    if(currentUser.inventory.length===0){addMessage("🛒 У тебе немає предметів для продажу"); return;}
+    let earned = currentUser.inventory.reduce((acc,item)=>acc+item.price,0);
+    currentUser.coins += earned;
+    addMessage(`💸 Ти продав всі предмети і отримав ${earned} монет`);
+    currentUser.inventory=[];
+}
+
+// Продати окремий предмет
+function sellSingle(index){
+    if(!currentUser) return;
+    const item = currentUser.inventory[index];
+    currentUser.coins += item.price;
+    addMessage(`💸 Ти продав ${item.name} (${item.rarity}) за ${item.price} монет`);
+    currentUser.inventory.splice(index,1);
+    showInventory();
+}
+
+// Старт кейсу з анімацією
+function startCase(price){
+    if(!currentUser) return;
+    if(currentUser.coins < price){addMessage("❌ Недостатньо монет"); return;}
+    currentUser.coins -= price;
+
+    const scrollWrapper = document.getElementById('scrollWrapper');
+    const scrollArea = document.getElementById('scrollArea');
+    scrollWrapper.style.display='block';
+    scrollArea.innerHTML='';
+
+    const totalItems = 30;
+    for(let i=0;i<totalItems;i++){
+        let rand = Math.random()*100;
+        let item;
+        if(rand<10) item = itemsData[3]; // Legendary
+        else if(rand<25) item = itemsData[2]; // Epic
+        else if(rand<50) item = itemsData[1]; // Rare
+        else item = itemsData[0]; // Common
+        let div = document.createElement('div');
+        div.className='scrollItem';
+        div.textContent = item.emoji;
+        div.dataset.name = item.name;
+        div.dataset.rarity = item.rarity;
+        div.dataset.price = item.price;
+        div.dataset.chance = item.chance;
+        scrollArea.appendChild(div);
+    }
+
+    scrollArea.style.transform='translateX(0px)';
+
+    let pos = 0;
+    let speed = 20 + Math.random()*10;
+    const maxSteps = 150;
+    let step = 0;
+
+    function animate(){
+        pos -= speed;
+        scrollArea.style.transform = `translateX(${pos}px)`;
+        step++;
+        speed *= 0.98;
+        if(step<maxSteps || speed>0.5){
+            requestAnimationFrame(animate);
+        } else {
+            const center = scrollWrapper.offsetWidth/2;
+            const children = Array.from(scrollArea.children);
+            let selectedItem = null;
+            children.forEach(child=>{
+                const rect = child.getBoundingClientRect();
+                const offsetLeft = rect.left + rect.width/2 - scrollWrapper.getBoundingClientRect().left;
+                if(Math.abs(offsetLeft - center)<30){
+                    selectedItem = {
+                        name:child.dataset.name,
+                        rarity:child.dataset.rarity,
+                        price:parseInt(child.dataset.price),
+                        chance:child.dataset.chance,
+                        emoji:child.textContent
+                    };
+                }
+            });
+            if(selectedItem){
+                currentUser.inventory.push(selectedItem);
+                addMessage(`🎁 Кейс за ${price} монет відкрито! Випало: ${selectedItem.emoji} ${selectedItem.name} (${selectedItem.rarity})\n💰 Залишок: ${currentUser.coins}`);
+            }
+        }
+    }
+    requestAnimationFrame(animate);
+}
+
+// Додавання повідомлення
+function addMessage(text){
+    const chat = document.getElementById('chat');
+    chat.innerHTML += `<p>${text}</p>`;
+    chat.scrollTop = chat.scrollHeight;
+}
+</script>
+</body>
+</html>
